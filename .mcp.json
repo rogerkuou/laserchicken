@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "laserchicken": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--extra",
+        "mcp",
+        "laserchicken-mcp-example"
+      ]
+    }
+  }
+}

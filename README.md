@@ -19,7 +19,50 @@ Prerequisites:
 pip install laserchicken
 ```
 
-#### Necessary steps for making a new release
+## Generate an example workflow with MCP
+
+You can generate an example laserchicken workflow using the MCP server. First, install extra dependencies for MCP:
+
+```bash
+pip install "laserchicken[mcp]"
+```
+
+The example MCP server exposes two tools: `get_example_workflow_questions` collects the workflow inputs, and `generate_example_workflow` generates a Python workflow script.
+
+### Configure your MCP client
+
+MCP doesn't standardize where clients look for their configuration, so each client reads its own file. This repository includes ready-made project configurations for two clients:
+
+| Client | Configuration file | Top-level key |
+|---|---|---|
+| Claude Code | `.mcp.json` (repository root) | `mcpServers` |
+| GitHub Copilot in VS Code | `.vscode/mcp.json` | `servers` |
+
+Clients only search their own default locations, so keep these files where they are.
+
+- **Claude Code**: start Claude Code in the repository root and approve the `laserchicken` server when prompted. Check its status with `/mcp`.
+- **VS Code**: open `.vscode/mcp.json`, click **Start** above the `laserchicken` server, and enable its tools in Copilot Chat's Agent mode.
+
+
+### Generate an example workflow
+
+In your client's chat, you can use the two tools with natural language like:
+
+```text
+Use get_example_workflow_questions, ask me for the workflow values one step at a time, and then call generate_example_workflow with the collected payload.
+```
+
+You will be asked for the necessary inputs step by step.
+
+### Debug the MCP server manually
+
+You can use the Model Context Protocol Inspector to debug the server manually with the following command:
+
+```bash
+npx @modelcontextprotocol/inspector@latest uv run --extra mcp laserchicken-mcp-example
+```
+
+## Necessary steps for making a new release
 
 * Set new version number in the following files:
   * `laserchicken/__version__.py`
