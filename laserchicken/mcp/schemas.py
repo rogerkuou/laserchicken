@@ -1,72 +1,117 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-@dataclass
-class LoadStepInput:
-    path: str
-    format: str | None = None
+class _StrictModel(BaseModel):
+    """Base model that rejects unknown keys, so typos fail with a clear message."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
-@dataclass
-class NormalizationStepInput:
-    cell_size: float | None = None
+class LoadStepInput(_StrictModel):
+    path: str = Field(description="Input point cloud path, e.g. 'testdata/AHN3.las'.")
+    format: str | None = Field(
+        default=None,
+        description="Optional explicit input format (e.g. 'ply', 'las'). Inferred from the extension when omitted.",
+    )
 
 
-@dataclass
-class FilterStepInput:
-    polygon_wkt: str
-    height_threshold: float
+class NormalizationStepInput(_StrictModel):
+    cell_size: float | None = Field(
+        default=None,
+        gt=0,
+        description="Optional cell size for local normalization. Uses the laserchicken default when omitted.",
+    )
 
 
-@dataclass
-class VolumeInput:
-    volume_type: str
-    radius: float | None = None
-    side_length: float | None = None
+class FilterStepInput(_StrictModel):
+    polygon_wkt: str = Field(
+        description="Polygon in WKT format used for the spatial crop, in the same CRS as the point cloud, "
+        "e.g. 'POLYGON((x1 y1, x2 y2, x3 y3, x1 y1))'.",
+    )
+    height_threshold: float = Field(
+        description="Normalized height threshold that splits points into points_below_threshold "
+        "and points_above_threshold.",
+    )
 
 
-@dataclass
-class FeatureStepInput:
-    feature_names: list[str]
-    volume: VolumeInput
-    target: str = "points_above_threshold"
-    sample_size: int | None = None
+VolumeType = Literal["sphere", "infinite cylinder", "cell", "cube"]
+_RADIUS_VOLUMES = {"sphere", "infinite cylinder"}
 
 
-@dataclass
-class SaveStepInput:
-    path: str
-    format: str | None = None
-    overwrite: bool = False
+class VolumeInput(_StrictModel):
+    volume_type: VolumeType = Field(description="Neighborhood volume type.")
+    radius: float | None = Field(
+        default=None,
+        gt=0,
+        description="Radius; required for 'sphere' and 'infinite cylinder'.",
+    )
+    side_length: float | None = Field(
+        default=None,
+        gt=0,
+        description="Side length; required for 'cell' and 'cube'.",
+    )
+
+    @model_validator(mode="after")
+    def _check_size_parameter(self) -> VolumeInput:
+        if self.volume_type in _RADIUS_VOLUMES:
+            if self.radius is None:
+                raise ValueError(f"'radius' is required for volume_type '{self.volume_type}'")
+        elif self.side_length is None:
+            raise ValueError(f"'side_length' is required for volume_type '{self.volume_type}'")
+        return self
 
 
-@dataclass
-class ExampleWorkflowRequest:
-    load: LoadStepInput
-    normalize: NormalizationStepInput
-    filter: FilterStepInput
-    features: FeatureStepInput
-    save: SaveStepInput
+class FeatureStepInput(_StrictModel):
+    feature_names: list[str] = Field(
+        min_length=1,
+        description="Feature names to compute, e.g. ['mean_z', 'std_z', 'point_density']. "
+        "Must be names known to laserchicken.list_feature_names().",
+    )
+    volume: VolumeInput = Field(description="Neighborhood volume used for feature extraction.")
+    target: Literal["points_above_threshold", "points_below_threshold", "point_cloud"] = Field(
+        default="points_above_threshold",
+        description="Which point cloud to compute features for: one of the filtered subsets, "
+        "or the whole (cropped) point cloud.",
+    )
+    sample_size: int | None = Field(
+        default=None,
+        gt=0,
+        description="Optional neighbor subsampling size.",
+    )
 
+    @field_validator("feature_names")
     @classmethod
-    def from_dict(cls, payload: dict[str, Any]) -> ExampleWorkflowRequest:
-        load = LoadStepInput(**payload["load"])
-        normalize = NormalizationStepInput(**payload["normalize"])
-        filter_step = FilterStepInput(**payload["filter"])
-        features = FeatureStepInput(
-            feature_names=payload["features"]["feature_names"],
-            volume=VolumeInput(**payload["features"]["volume"]),
-            target=payload["features"].get("target", "points_above_threshold"),
-            sample_size=payload["features"].get("sample_size"),
-        )
-        save = SaveStepInput(**payload["save"])
-        return cls(
-            load=load,
-            normalize=normalize,
-            filter=filter_step,
-            features=features,
-            save=save,
-        )
+    def _check_feature_names(cls, names: list[str]) -> list[str]:
+        from laserchicken.feature_extractor.feature_extraction import list_feature_names
+
+        known = set(list_feature_names())
+        unknown = [name for name in names if name not in known]
+        if unknown:
+            raise ValueError(f"Unknown feature names: {unknown}. Available: {sorted(known)}")
+        return names
+
+
+class SaveStepInput(_StrictModel):
+    path: str = Field(description="Output file path.")
+    format: str | None = Field(
+        default=None,
+        description="Optional explicit output format. Inferred from the extension when omitted.",
+    )
+    overwrite: bool = Field(default=False, description="Whether to overwrite an existing output file.")
+
+
+class ExampleWorkflowRequest(_StrictModel):
+    """Inputs for a load -> normalize -> filter -> extract features -> save workflow."""
+
+    load: LoadStepInput = Field(description="Step 1: load the input point cloud.")
+    normalize: NormalizationStepInput = Field(
+        default_factory=NormalizationStepInput,
+        description="Step 2: height normalization.",
+    )
+    filter: FilterStepInput = Field(description="Step 3: polygon crop and height-threshold split.")
+    features: FeatureStepInput = Field(description="Step 4: neighborhood feature extraction.")
+    save: SaveStepInput = Field(description="Step 5: export the result.")

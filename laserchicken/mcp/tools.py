@@ -9,13 +9,18 @@ from laserchicken.mcp.schemas import ExampleWorkflowRequest
 
 
 def get_example_workflow_questions() -> dict[str, Any]:
-    """Return the prompt schema/questions for collecting workflow inputs."""
+    """Return human-readable questions for collecting workflow inputs from the user.
+    """
     questions_path = resources.files("laserchicken.mcp").joinpath("questions.json")
     return json.loads(questions_path.read_text(encoding="utf-8"))
 
 
-def generate_example_workflow(payload: dict[str, Any]) -> dict[str, str]:
-    """Generate Python workflow content from structured step inputs."""
-    request = ExampleWorkflowRequest.from_dict(payload)
-    script = generate_example_workflow_script(request)
+def generate_example_workflow(payload: ExampleWorkflowRequest) -> dict[str, str]:
+    """Generate a laserchicken Python workflow script.
+
+    The workflow loads a point cloud, normalizes heights, crops it with a polygon,
+    splits it at a height threshold, extracts neighborhood features and saves the result.
+    Ask the user for required values that are not known yet instead of guessing them.
+    """
+    script = generate_example_workflow_script(payload)
     return {"script": script}

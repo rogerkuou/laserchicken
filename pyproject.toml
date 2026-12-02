@@ -71,6 +71,7 @@ docs = [
 ]
 mcp = [
     "fastmcp>=3.4.7",
+    "pydantic>=2",
 ]
 
 

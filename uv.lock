@@ -766,6 +766,7 @@ docs = [
 ]
 mcp = [
     { name = "fastmcp" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
@@ -779,6 +780,7 @@ requires-dist = [
     { name = "pandas" },
     { name = "plyfile" },
     { name = "psutil" },
+    { name = "pydantic", marker = "extra == 'mcp'", specifier = ">=2" },
     { name = "pyshp" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "pytest-cov", marker = "extra == 'dev'" },
